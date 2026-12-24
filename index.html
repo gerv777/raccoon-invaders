@@ -1022,7 +1022,24 @@ requestAnimationFrame(loop);
 
 // Service worker: gioco disponibile offline (richiede https:// o localhost)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js')
+  const sw = navigator.serviceWorker;
+
+  // Nuova versione attiva: ricarica subito, ma solo dalla schermata iniziale
+  // per non interrompere una partita (altrimenti si vedrà alla prossima
+  // apertura). Alla primissima visita non c'è nulla da aggiornare.
+  let hadController = Boolean(sw.controller);
+  sw.addEventListener('controllerchange', () => {
+    if (hadController && game.mode === 'title') location.reload();
+    hadController = true;
+  });
+
+  sw.register('sw.js')
+    .then(registration => {
+      // L'app installata può restare aperta per giorni: ricontrolla al ritorno
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) registration.update().catch(() => { /* offline */ });
+      });
+    })
     .catch(err => console.warn('Service worker non registrato:', err));
 }
 </script>

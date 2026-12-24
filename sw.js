@@ -3,12 +3,13 @@
 /*
  * Service worker di Raccoon Invaders.
  * Strategia: risponde subito dalla cache (quindi anche in modalità aereo) e
- * intanto aggiorna la copia dalla rete. Una modifica pubblicata si vede perciò
- * alla SECONDA apertura. Se aggiungi file al gioco, inseriscili in ASSETS e
- * aumenta VERSION.
+ * intanto aggiorna la copia dalla rete.
+ * A ogni pubblicazione aumenta VERSION: il gioco si ricarica da solo con la
+ * nuova versione (vedi la fine di index.html). Senza aumentarla, la modifica
+ * si vede solo alla seconda apertura. I file nuovi vanno aggiunti ad ASSETS.
  */
 const PREFIX = 'raccoon-invaders-';
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = PREFIX + VERSION;
 
 const ASSETS = [
