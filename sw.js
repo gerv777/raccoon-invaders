@@ -9,11 +9,16 @@
  * si vede solo alla seconda apertura. I file nuovi vanno aggiunti ad ASSETS.
  */
 const PREFIX = 'raccoon-invaders-';
-const VERSION = 'v3';
+const VERSION = 'v9';
 const CACHE = PREFIX + VERSION;
 
 const ASSETS = [
   './', // index.html
+  'bubble/', // Procioni in bolla (bubble/index.html)
+  'bubble/manifest.json',
+  'bubble/icons/icon-192.png',
+  'bubble/icons/icon-512.png',
+  'bubble/icons/apple-touch-icon.png',
   'manifest.json',
   'icons/icon-192.png',
   'icons/icon-512.png',
