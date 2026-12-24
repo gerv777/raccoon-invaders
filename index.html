@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Raccoon Invaders</title>
+<meta name="description" content="Difendi i bidoni dai procioni spaziali rivali.">
+
+<!-- PWA -->
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<!-- iOS -->
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Raccoon">
+
+<style>
+  :root { --bg: #0f172a; --light: #e2e8f0; --mid: #64748b; --accent: #f59e0b; }
+
+  /* Niente scroll, zoom, pull-to-refresh, selezione o menu da pressione lunga */
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+    overscroll-behavior: none;
+  }
+  body, body * {
+    box-sizing: border-box;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    position: fixed; inset: 0;
+    display: grid;
+    grid-template: "stage stage stage" minmax(0, 1fr)
+                   "move  menu  fire"  auto / auto 1fr auto;
+    /* Rispetta notch e barra home */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  #stage { grid-area: stage; display: grid; place-items: center; overflow: hidden; min-width: 0; min-height: 0; }
+  /* Il canvas è a bassa risoluzione: viene ingrandito senza sfocatura */
+  canvas { display: block; image-rendering: pixelated; }
+
+  /* Controlli touch: visibili solo con la classe .touch su <html> */
+  .pad { display: none; }
+  .touch .pad { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 14px 18px; }
+  #move { grid-area: move; }
+  #menu { grid-area: menu; }
+  #fire { grid-area: fire; }
+  .touch #menu { flex-direction: column; padding-inline: 0; }
+
+  .pad button {
+    display: grid; place-items: center; padding: 0;
+    width: clamp(60px, 19vw, 84px); height: clamp(72px, 22vw, 96px);
+    color: var(--light); background: var(--bg);
+    border: 2px solid var(--mid); border-radius: 0;
+  }
+  .pad button.down { border-color: var(--accent); color: var(--accent); }
+  #fire button { width: clamp(80px, 25vw, 108px); }
+  #menu button { width: 44px; height: 44px; border-color: transparent; color: var(--mid); }
+  .pad svg { width: 32px; height: 32px; fill: currentColor; shape-rendering: crispEdges; pointer-events: none; }
+  #fire svg { width: 40px; height: 40px; }
+  #menu svg { width: 24px; height: 24px; }
+  .sound-off, .muted .sound-on { display: none; }
+  .muted .sound-off { display: inline; }
+
+  /* Telefono in orizzontale: controlli ai lati del campo di gioco */
+  @media (orientation: landscape) and (max-height: 540px) {
+    .touch body {
+      grid-template: "menu stage ."    auto
+                     "move stage fire" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+    }
+    .touch #menu { flex-direction: row; }
+    .touch #move, .touch #fire { align-items: flex-end; }
+    .pad button { width: 72px; height: 84px; }
+    #fire button { width: 92px; }
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" width="224" height="256" aria-label="Raccoon Invaders"></canvas>
+</main>
+
+<!-- data-action: premuto a lungo (sinistra, destra, fuoco) - data-tap: tocco singolo -->
+<div class="pad" id="move">
+  <button type="button" tabindex="-1" data-action="left" aria-label="Sinistra">
+    <svg viewBox="0 0 8 8"><path d="M4 0h2v8H4zM3 1h1v6H3zM2 2h1v4H2zM1 3h1v2H1z"/></svg>
+  </button>
+  <button type="button" tabindex="-1" data-action="right" aria-label="Destra">
+    <svg viewBox="0 0 8 8"><path d="M2 0h2v8H2zM4 1h1v6H4zM5 2h1v4H5zM6 3h1v2H6z"/></svg>
+  </button>
+</div>
+<div class="pad" id="menu">
+  <button type="button" tabindex="-1" data-tap="pause" aria-label="Pausa">
+    <svg viewBox="0 0 8 8"><path d="M1 1h2v6H1zM5 1h2v6H5z"/></svg>
+  </button>
+  <button type="button" tabindex="-1" data-tap="mute" aria-label="Audio">
+    <svg viewBox="0 0 8 8"><path d="M0 3h1V2h1V1h1v6H2V6H1V5H0z"/><path class="sound-on" d="M4 3h1v2H4zM6 2h1v4H6z"/><path class="sound-off" d="M4 2h1v1H4zM6 2h1v1H6zM5 3h1v2H5zM4 5h1v1H4zM6 5h1v1H6z"/></svg>
+  </button>
+</div>
+<div class="pad" id="fire">
+  <button type="button" tabindex="-1" data-action="fire" aria-label="Fuoco">
+    <svg viewBox="0 0 5 5"><path fill="#f59e0b" d="M1 0h3v1h1v3H4v1H1V4H0V1h1z"/><path fill="#e2e8f0" d="M1 1h3v3H1z"/><path fill="#f59e0b" d="M1 2h1v1H1zM3 2h1v1H3z"/></svg>
+  </button>
+</div>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   1. CONFIGURAZIONE - tutto ciò che serve per bilanciare il gioco
+   Distanze in pixel logici (canvas 224x256), tempi in secondi.
+   ========================================================================== */
+const COLORS = {
+  bg:     '#0f172a', // blu notte
+  light:  '#e2e8f0', // grigio chiaro
+  mid:    '#64748b', // grigio medio
+  accent: '#f59e0b', // ambra: proiettili, punti, bonus
+};
+
+const CONFIG = {
+  player:  { y: 219, speed: 110, lives: 3, shotSpeed: 240, cooldown: 0.3, maxShots: 2, invulnerable: 1.5 },
+  enemies: {
+    cols: 10, spacingX: 16, spacingY: 15, startY: 42,
+    stepX: 2, stepY: 7, margin: 6,
+    slowStep: 0.7,         // intervallo tra i passi con l'ondata completa
+    fastStep: 0.04,        // intervallo tra i passi con un solo nemico
+    waveSpeedup: 0.88,     // moltiplicatore di slowStep a ogni ondata
+    minSlowStep: 0.25,     // limite alla velocità iniziale delle ondate
+    waveDrop: 6,           // ogni ondata parte un po' più in basso...
+    maxWaveDrop: 36,       // ...fino a questo limite
+    shotSpeed: 85, shotSpeedPerWave: 6, maxShotSpeed: 150,
+    fireDelay: 1.3, fireDelayPerWave: 0.12, minFireDelay: 0.4,
+    maxShots: 3,           // +1 ogni 2 ondate, massimo 6
+  },
+  // Righe della formazione, dall'alto: indici di ENEMY_TYPES
+  rows: [0, 1, 1, 2, 2],
+  ufo: { y: 23, speed: 45, minDelay: 14, maxDelay: 26, points: [50, 100, 150, 300] },
+  bins: { count: 3, y: 188, blastRadius: 3 },
+};
+
+const GROUND_Y = 237;
+
+/* ==========================================================================
+   2. SPRITE - matrici 2D: ogni carattere è un pixel
+   '#' grigio chiaro   '+' grigio medio   'o' accento   '.' trasparente
+   ========================================================================== */
+const PIXEL = { '#': COLORS.light, '+': COLORS.mid, 'o': COLORS.accent };
+
+/** Converte una matrice di stringhe in un piccolo canvas riutilizzabile. */
+function makeSprite(rows) {
+  const c = document.createElement('canvas');
+  c.width = rows[0].length;
+  c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (!PIXEL[ch]) return;
+    g.fillStyle = PIXEL[ch];
+    g.fillRect(x, y, 1, 1);
+  }));
+  return c;
+}
+
+const SPRITES = {
+  player: makeSprite([
+    '..##........##..',
+    '.#++#......#++#.',
+    '.#++########++#.',
+    '.##############.',
+    '####++####++####',
+    '##+++++##+++++##',
+    '#++..++##++..++#',
+    '#++.#++##++#.++#',
+    '##++++####++++##',
+    '.#####....#####.',
+    '..#####..#####..',
+    '....########....',
+  ]),
+  cap: makeSprite([ // tappo di bottiglia (giocatore)
+    '.ooo.',
+    'o###o',
+    'o#o#o',
+    'o###o',
+    '.ooo.',
+  ]),
+  peel: [ // buccia di banana (nemici), 2 frame
+    makeSprite(['..o..', '..o..', '.ooo.', 'o.o.o', 'o...o']),
+    makeSprite(['.oo..', '..o..', '.ooo.', 'oo.oo', '.....']),
+  ],
+  paw: makeSprite([ // icona vita
+    '..#.#..',
+    '#.#.#.#',
+    '#.....#',
+    '..###..',
+    '.#####.',
+    '.##.##.',
+  ]),
+  ufo: makeSprite([ // camion della spazzatura UFO (guarda a destra)
+    '...############.....',
+    '..##############....',
+    '..#+#+#+#+#+#+#####.',
+    '..#+#+#+#+#+#+#..##.',
+    '..#+#+#+#+#+#+#..##.',
+    'oooooooooooooooooooo',
+    '.oooooooooooooooooo.',
+    '...++...++...++.....',
+  ]),
+};
+
+// Tre tipi di nemici, 12x9 pixel, 2 frame ciascuno
+const ENEMY_TYPES = [
+  { name: 'SPACE RIVAL', points: 30, frames: [
+    makeSprite([
+      '#..........#',
+      '##.######.##',
+      '############',
+      '#+++####+++#',
+      '#+.++##++.+#',
+      '##+++##+++##',
+      '.####..####.',
+      '..########..',
+      '..#......#..',
+    ]),
+    makeSprite([
+      '.#........#.',
+      '##.######.##',
+      '############',
+      '#+++####+++#',
+      '#++.+##+.++#',
+      '##+++##+++##',
+      '.####..####.',
+      '..########..',
+      '.#........#.',
+    ]),
+  ]},
+  { name: 'TRASH DRONE', points: 20, frames: [
+    makeSprite([
+      '#####..#####',
+      '..#......#..',
+      '.##########.',
+      '##++####++##',
+      '##+.####.+##',
+      '############',
+      '.+########+.',
+      '..+..++..+..',
+      '..+......+..',
+    ]),
+    makeSprite([
+      '.###....###.',
+      '..#......#..',
+      '.##########.',
+      '##++####++##',
+      '##+.####.+##',
+      '############',
+      '.+########+.',
+      '.+...++...+.',
+      '+..........+',
+    ]),
+  ]},
+  { name: 'ALIEN BAG', points: 10, frames: [
+    makeSprite([
+      '....#..#....',
+      '.....##.....',
+      '....++++....',
+      '...++++++...',
+      '..++++++++..',
+      '.++##++##++.',
+      '.++++++++++.',
+      '.+++####+++.',
+      '..++++++++..',
+    ]),
+    makeSprite([
+      '...#....#...',
+      '....#..#....',
+      '.....##.....',
+      '..++++++++..',
+      '.++++++++++.',
+      '+++##++##+++',
+      '++++++++++++',
+      '++++####++++',
+      '.++++++++++.',
+    ]),
+  ]},
+];
+const ENEMY_W = 12, ENEMY_H = 9;
+
+// Bidone della spazzatura: ogni pixel è anche un punto di collisione
+const BIN_ROWS = [
+  '.......######.......',
+  '.......#....#.......',
+  '.##################.',
+  '####################',
+  '.++++++++++++++++++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '.++#+++#++++#+++#++.',
+  '..++++++++++++++++..',
+  '..################..',
+];
+
+/* ==========================================================================
+   3. FONT PIXEL 5x5
+   Ogni glifo = 5 righe; ogni riga è una cifra base 32 (5 bit = 5 pixel).
+   Esempio: 'e' = 14 = 01110 = ".###."
+   ========================================================================== */
+const FONT = {
+  A:'ehvhh', B:'uhuhu', C:'fgggf', D:'uhhhu', E:'vgugv', F:'vgugg', G:'fgjhf',
+  H:'hhvhh', I:'e444e', J:'722ic', K:'hisih', L:'ggggv', M:'hrlhh', N:'hpljh',
+  O:'ehhhe', P:'uhugg', Q:'ehlid', R:'uhuih', S:'fge1u', T:'v4444', U:'hhhhe',
+  V:'hhha4', W:'hhlrh', X:'ha4ah', Y:'ha444', Z:'v248v',
+  0:'ejlpe', 1:'4c44e', 2:'u1egv', 3:'u161u', 4:'hhv11',
+  5:'vgu1u', 6:'eguhe', 7:'v1244', 8:'ehehe', 9:'ehf1e',
+  '-':'00e00', '+':'04e40', '/':'1248g', '!':'44404', '?':'e1604', '<':'24842', '>':'84248',
+};
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const textWidth = (str, scale = 1) => (str.length * 6 - 1) * scale;
+
+function drawText(str, x, y, color = COLORS.light, scale = 1) {
+  ctx.fillStyle = color;
+  for (const ch of String(str).toUpperCase()) {
+    const glyph = FONT[ch];
+    if (glyph) {
+      for (let r = 0; r < 5; r++) {
+        const bits = parseInt(glyph[r], 32);
+        for (let c = 0; c < 5; c++) {
+          if (bits & (16 >> c)) ctx.fillRect(x + c * scale, y + r * scale, scale, scale);
+        }
+      }
+    }
+    x += 6 * scale;
+  }
+}
+
+function drawCentered(str, y, color, scale = 1) {
+  drawText(str, Math.round((W - textWidth(str, scale)) / 2), y, color, scale);
+}
+
+/* ==========================================================================
+   4. SALVATAGGIO - localStorage può essere bloccato: in tal caso si ignora
+   ========================================================================== */
+const storage = {
+  get(key) { try { return localStorage.getItem('raccoon-invaders.' + key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem('raccoon-invaders.' + key, value); } catch { /* non disponibile */ } },
+};
+
+/* ==========================================================================
+   5. AUDIO - effetti 8-bit generati con la Web Audio API
+   ========================================================================== */
+const audio = {
+  ac: null, master: null, noiseBuffer: null,
+  muted: storage.get('muted') === '1',
+
+  /**
+   * I browser permettono l'audio solo dopo un gesto dell'utente: va chiamata
+   * dentro i gestori di input. È sicuro richiamarla: iOS può sospendere
+   * l'audio (chiamate, cambio app) e il tocco successivo lo riattiva.
+   */
+  unlock() {
+    if (!this.ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ac = new AC();
+      this.master = this.ac.createGain();
+      this.master.gain.value = this.muted ? 0 : 1;
+      this.master.connect(this.ac.destination);
+      // Mezzo secondo di rumore bianco, riusato per le esplosioni
+      this.noiseBuffer = this.ac.createBuffer(1, this.ac.sampleRate / 2, this.ac.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (this.ac.state !== 'running') this.ac.resume().catch(() => {}); // anche 'interrupted' su iOS
+  },
+
+  /** Falso finché l'audio è bloccato: i suoni non si accumulano in coda. */
+  get ready() { return this.ac?.state === 'running'; },
+
+  toggleMute() {
+    this.muted = !this.muted;
+    storage.set('muted', this.muted ? '1' : '0');
+    if (this.master) this.master.gain.value = this.muted ? 0 : 1;
+    this.syncButton();
+  },
+
+  syncButton() { document.documentElement.classList.toggle('muted', this.muted); },
+
+  /** Collega una sorgente a un inviluppo che decade, e la avvia. */
+  play(source, duration, volume, delay = 0) {
+    const t = this.ac.currentTime + delay;
+    const env = this.ac.createGain();
+    env.gain.setValueAtTime(volume, t);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    source.connect(env).connect(this.master);
+    source.start(t);
+    source.stop(t + duration);
+  },
+
+  /** Nota con scivolamento di frequenza da `from` a `to`. */
+  tone(from, to, duration, volume = 0.1, type = 'square', delay = 0) {
+    if (!this.ready) return;
+    const osc = this.ac.createOscillator();
+    const t = this.ac.currentTime + delay;
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + duration);
+    this.play(osc, duration, volume, delay);
+  },
+
+  noise(duration, volume = 0.15, rate = 1) {
+    if (!this.ready) return;
+    const src = this.ac.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    src.playbackRate.value = rate; // più basso = più cupo
+    this.play(src, duration, volume);
+  },
+
+  // --- Effetti del gioco ---
+  shoot()       { this.tone(900, 200, 0.12, 0.06); },
+  enemyDie()    { this.noise(0.12, 0.12, 0.5); this.tone(400, 80, 0.12, 0.06); },
+  playerDie()   { this.noise(0.6, 0.25, 0.15); this.tone(300, 40, 0.6, 0.1, 'sawtooth'); },
+  binHit()      { this.noise(0.05, 0.06, 0.8); },
+  step(beat)    { const f = [82, 73, 65, 61][beat % 4]; this.tone(f, f * 0.8, 0.09, 0.2); },
+  ufo(high)     { const f = high ? 620 : 480; this.tone(f, f, 0.09, 0.025); },
+  ufoHit()      { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.08, 0.07, 'square', i * 0.06)); },
+  waveClear()   { [392, 523, 659].forEach((f, i) => this.tone(f, f, 0.12, 0.07, 'square', i * 0.1)); },
+  gameOver()    { [392, 330, 262, 196].forEach((f, i) => this.tone(f, f * 0.95, 0.25, 0.1, 'square', 0.3 + i * 0.22)); },
+};
+
+/* ==========================================================================
+   6. STATO DEL GIOCO
+   mode: 'title' | 'play' | 'dying' | 'waveIntro' | 'gameover'
+   La pausa è un flag separato, così si riprende da dove si era.
+   ========================================================================== */
+const game = {
+  mode: 'title', modeTime: 0, paused: false, time: 0,
+  score: 0, hiScore: Number(storage.get('hiscore')) || 0, newRecord: false,
+  lives: 0, wave: 0,
+  player: { x: 0, w: 16, h: 12, cooldown: 0, invulnerable: 0 },
+  enemies: [], enemyTotal: 0, dir: 1, stepTimer: 0, beat: 0, fireTimer: 0,
+  shots: [], enemyShots: [],
+  bins: [], ufo: null, ufoTimer: 0,
+  particles: [], popups: [],
+};
+
+const rand = (min, max) => min + Math.random() * (max - min);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const overlaps = (a, b) =>
+  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+function setMode(mode) { game.mode = mode; game.modeTime = 0; }
+
+function startGame() {
+  Object.assign(game, { score: 0, newRecord: false, lives: CONFIG.player.lives, paused: false });
+  game.player.x = (W - game.player.w) / 2;
+  startWave(1);
+}
+
+function startWave(wave) {
+  const E = CONFIG.enemies;
+  const left = Math.round((W - ((E.cols - 1) * E.spacingX + ENEMY_W)) / 2);
+  const top = E.startY + Math.min((wave - 1) * E.waveDrop, E.maxWaveDrop);
+
+  game.enemies = CONFIG.rows.flatMap((type, row) =>
+    Array.from({ length: E.cols }, (_, col) => ({
+      type, col, w: ENEMY_W, h: ENEMY_H,
+      x: left + col * E.spacingX, y: top + row * E.spacingY,
+    })));
+
+  Object.assign(game, {
+    wave, enemyTotal: game.enemies.length, dir: 1, stepTimer: 0, beat: 0, fireTimer: 1,
+    shots: [], enemyShots: [], particles: [], popups: [],
+    ufo: null, ufoTimer: rand(CONFIG.ufo.minDelay, CONFIG.ufo.maxDelay),
+    bins: createBins(),
+  });
+  game.player.cooldown = 0;
+  game.player.invulnerable = 0;
+  setMode('waveIntro');
+}
+
+function addScore(points) {
+  game.score += points;
+  if (game.score > game.hiScore) {
+    game.hiScore = game.score;
+    game.newRecord = true;
+    storage.set('hiscore', game.hiScore);
+  }
+}
+
+/* ==========================================================================
+   7. BIDONI (ripari distruttibili pixel per pixel)
+   ========================================================================== */
+function createBins() {
+  const { count, y } = CONFIG.bins;
+  const w = BIN_ROWS[0].length, h = BIN_ROWS.length;
+  return Array.from({ length: count }, (_, i) => ({
+    x: Math.round(W * (i + 0.5) / count - w / 2), y, w, h,
+    image: makeSprite(BIN_ROWS),
+    solid: BIN_ROWS.map(row => [...row].map(ch => ch !== '.')),
+  }));
+}
+
+function removeBinPixel(bin, px, py) {
+  if (!bin.solid[py]?.[px]) return;
+  bin.solid[py][px] = false;
+  bin.image.getContext('2d').clearRect(px, py, 1, 1);
+}
+
+/** Se `rect` tocca un pixel solido del bidone lo ritorna, altrimenti null. */
+function findBinContact(bin, rect, fromBelow) {
+  if (!overlaps(bin, rect)) return null;
+  const x0 = Math.floor(rect.x - bin.x), y0 = Math.floor(rect.y - bin.y);
+  for (let i = 0; i < rect.h; i++) {
+    const py = fromBelow ? y0 + rect.h - 1 - i : y0 + i;
+    // Parte dal centro del proiettile, così il cratere è centrato
+    for (const dx of [2, 1, 3, 0, 4]) {
+      if (dx < rect.w && bin.solid[py]?.[x0 + dx]) return { px: x0 + dx, py };
+    }
+  }
+  return null;
+}
+
+/** Danneggia i bidoni colpiti da un proiettile. Ritorna true se c'è impatto. */
+function shotHitsBin(shot, fromBelow) {
+  for (const bin of game.bins) {
+    const hit = findBinContact(bin, shot, fromBelow);
+    if (!hit) continue;
+    const r = CONFIG.bins.blastRadius;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        // Centro sempre distrutto, bordo del cratere irregolare
+        const d = Math.hypot(dx, dy);
+        if (d <= r - 1 || (d <= r + 0.5 && Math.random() < 0.5)) {
+          removeBinPixel(bin, hit.px + dx, hit.py + dy);
+        }
+      }
+    }
+    audio.binHit();
+    return true;
+  }
+  return false;
+}
+
+/** I nemici che arrivano ai bidoni li cancellano al passaggio. */
+function enemiesCrushBins() {
+  for (const bin of game.bins) {
+    for (const e of game.enemies) {
+      if (!overlaps(bin, e)) continue;
+      for (let y = 0; y < e.h; y++) {
+        for (let x = 0; x < e.w; x++) removeBinPixel(bin, e.x + x - bin.x, e.y + y - bin.y);
+      }
+    }
+  }
+}
+
+/* ==========================================================================
+   8. AGGIORNAMENTO
+   ========================================================================== */
+function explode(x, y, count, colors) {
+  for (let i = 0; i < count; i++) {
+    game.particles.push({
+      x, y, vx: rand(-55, 55), vy: rand(-55, 55),
+      life: rand(0.2, 0.5), color: pick(colors),
+    });
+  }
+}
+
+function updatePlayer(dt) {
+  const p = game.player;
+  const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  p.x = Math.max(4, Math.min(W - p.w - 4, p.x + dir * CONFIG.player.speed * dt));
+  p.cooldown -= dt;
+  p.invulnerable -= dt;
+
+  if (keys.fire && p.cooldown <= 0 && game.shots.length < CONFIG.player.maxShots) {
+    game.shots.push({ x: Math.round(p.x + p.w / 2 - 2.5), y: CONFIG.player.y - 5, w: 5, h: 5 });
+    p.cooldown = CONFIG.player.cooldown;
+    audio.shoot();
+  }
+}
+
+/** Meno nemici restano, più breve è l'intervallo tra un passo e l'altro. */
+function stepInterval() {
+  const E = CONFIG.enemies;
+  const slow = Math.max(E.minSlowStep, E.slowStep * E.waveSpeedup ** (game.wave - 1));
+  return E.fastStep + (slow - E.fastStep) * (game.enemies.length / game.enemyTotal);
+}
+
+function updateEnemies(dt) {
+  const E = CONFIG.enemies;
+
+  // Passo sincronizzato: tutta la formazione scatta insieme
+  game.stepTimer += dt;
+  if (game.stepTimer >= stepInterval()) {
+    game.stepTimer = 0;
+    const dx = game.dir * E.stepX;
+    const atEdge = game.enemies.some(e => e.x + dx < E.margin || e.x + e.w + dx > W - E.margin);
+    if (atEdge) {
+      game.dir *= -1;
+      game.enemies.forEach(e => { e.y += E.stepY; });
+    } else {
+      game.enemies.forEach(e => { e.x += dx; });
+    }
+    audio.step(game.beat++); // `beat` sceglie sia la nota sia il frame
+    enemiesCrushBins();
+  }
+
+  // Fuoco: spara il nemico più in basso di una colonna
+  game.fireTimer -= dt;
+  const maxShots = Math.min(6, E.maxShots + Math.floor((game.wave - 1) / 2));
+  if (game.fireTimer <= 0 && game.enemies.length && game.enemyShots.length < maxShots) {
+    const delay = Math.max(E.minFireDelay, E.fireDelay - (game.wave - 1) * E.fireDelayPerWave);
+    game.fireTimer = delay * rand(0.5, 1.3);
+
+    const lowest = new Map();
+    for (const e of game.enemies) {
+      if (!lowest.has(e.col) || lowest.get(e.col).y < e.y) lowest.set(e.col, e);
+    }
+    const shooters = [...lowest.values()];
+    // Un colpo su tre parte dalla colonna più vicina al giocatore
+    const shooter = Math.random() < 0.33
+      ? shooters.reduce((a, b) => Math.abs(a.x - game.player.x) < Math.abs(b.x - game.player.x) ? a : b)
+      : pick(shooters);
+    game.enemyShots.push({ x: shooter.x + 4, y: shooter.y + ENEMY_H, w: 5, h: 5 });
+  }
+}
+
+function updateUfo(dt) {
+  if (!game.ufo) {
+    game.ufoTimer -= dt;
+    if (game.ufoTimer <= 0) {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const { width: w, height: h } = SPRITES.ufo;
+      game.ufo = { x: dir > 0 ? -w : W, y: CONFIG.ufo.y, w, h, dir, beep: 0, high: false };
+    }
+    return;
+  }
+  const u = game.ufo;
+  u.x += u.dir * CONFIG.ufo.speed * dt;
+  u.beep -= dt;
+  if (u.beep <= 0) { u.beep = 0.12; u.high = !u.high; audio.ufo(u.high); }
+  if (u.x < -u.w || u.x > W) removeUfo();
+}
+
+function removeUfo() {
+  game.ufo = null;
+  game.ufoTimer = rand(CONFIG.ufo.minDelay, CONFIG.ufo.maxDelay);
+}
+
+function updateShots(dt) {
+  const E = CONFIG.enemies;
+  const enemySpeed = Math.min(E.maxShotSpeed, E.shotSpeed + (game.wave - 1) * E.shotSpeedPerWave);
+
+  // Tappi del giocatore: `filter` tiene solo quelli ancora in volo
+  game.shots = game.shots.filter(s => {
+    s.y -= CONFIG.player.shotSpeed * dt;
+    if (s.y < 14) return false;
+
+    const target = game.enemies.find(e => overlaps(s, e));
+    if (target) {
+      game.enemies.splice(game.enemies.indexOf(target), 1);
+      addScore(ENEMY_TYPES[target.type].points);
+      explode(target.x + 6, target.y + 4, 10, [COLORS.light, COLORS.mid]);
+      audio.enemyDie();
+      return false;
+    }
+    if (game.ufo && overlaps(s, game.ufo)) {
+      const points = pick(CONFIG.ufo.points);
+      const cx = game.ufo.x + game.ufo.w / 2;
+      addScore(points);
+      game.popups.push({ text: '+' + points, x: cx, y: CONFIG.ufo.y + 1, life: 1 });
+      explode(cx, CONFIG.ufo.y + 4, 18, [COLORS.accent, COLORS.light]);
+      audio.ufoHit();
+      removeUfo();
+      return false;
+    }
+    const peel = game.enemyShots.find(b => overlaps(s, b));
+    if (peel) { // due proiettili si annullano a vicenda
+      game.enemyShots.splice(game.enemyShots.indexOf(peel), 1);
+      explode(s.x + 2, s.y, 4, [COLORS.accent]);
+      return false;
+    }
+    return !shotHitsBin(s, true);
+  });
+
+  // Bucce dei nemici
+  let playerHit = false;
+  const p = game.player;
+  // Area di collisione un po' più piccola dello sprite: più equa
+  const hitbox = { x: p.x + 2, y: CONFIG.player.y + 2, w: p.w - 4, h: p.h - 2 };
+  game.enemyShots = game.enemyShots.filter(s => {
+    s.y += enemySpeed * dt;
+    if (s.y + s.h >= GROUND_Y) { explode(s.x + 2, GROUND_Y - 1, 3, [COLORS.accent]); return false; }
+    if (p.invulnerable <= 0 && overlaps(s, hitbox)) { playerHit = true; return false; }
+    return !shotHitsBin(s, false);
+  });
+  return playerHit;
+}
+
+function killPlayer(instantGameOver = false) {
+  game.lives = instantGameOver ? 0 : game.lives - 1;
+  explode(game.player.x + 8, CONFIG.player.y + 6, 30, [COLORS.light, COLORS.mid, COLORS.accent]);
+  audio.playerDie();
+  setMode('dying');
+}
+
+function updateEffects(dt) {
+  for (const p of game.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  for (const p of game.popups) p.life -= dt;
+  game.particles = game.particles.filter(p => p.life > 0);
+  game.popups = game.popups.filter(p => p.life > 0);
+}
+
+function update(dt) {
+  game.time += dt;
+  if (game.paused) return;
+  game.modeTime += dt;
+  updateEffects(dt);
+
+  switch (game.mode) {
+    case 'waveIntro':
+      if (game.modeTime > 1.3) setMode('play');
+      break;
+
+    case 'play': {
+      updatePlayer(dt);
+      updateEnemies(dt);
+      updateUfo(dt);
+      const hit = updateShots(dt);
+      const landed = game.enemies.some(e => e.y + e.h >= CONFIG.player.y);
+      if (landed) killPlayer(true);
+      else if (hit) killPlayer();
+      else if (!game.enemies.length) { audio.waveClear(); startWave(game.wave + 1); }
+      break;
+    }
+
+    case 'dying': // tutto fermo per un attimo, poi si riparte o finisce
+      if (game.modeTime > 1.1) {
+        if (game.lives > 0) {
+          game.enemyShots = [];
+          game.shots = [];
+          game.player.x = (W - game.player.w) / 2;
+          game.player.invulnerable = CONFIG.player.invulnerable;
+          setMode('play');
+        } else {
+          audio.gameOver();
+          setMode('gameover');
+        }
+      }
+      break;
+  }
+}
+
+/* ==========================================================================
+   9. DISEGNO
+   ========================================================================== */
+function drawSprite(sprite, x, y, flip = false) {
+  x = Math.round(x); y = Math.round(y);
+  if (!flip) { ctx.drawImage(sprite, x, y); return; }
+  ctx.save();
+  ctx.translate(x + sprite.width, y);
+  ctx.scale(-1, 1);
+  ctx.drawImage(sprite, 0, 0);
+  ctx.restore();
+}
+
+const blink = (period = 1) => game.time % period < period * 0.6;
+const pad = n => String(n).padStart(5, '0');
+
+function drawHud() {
+  drawText('SCORE', 6, 6, COLORS.mid);
+  drawText(pad(game.score), 40, 6, COLORS.accent);
+  drawText('HI', 88, 6, COLORS.mid);
+  drawText(pad(game.hiScore), 104, 6, COLORS.accent);
+  const wave = 'WAVE ' + game.wave;
+  drawText(wave, W - 6 - textWidth(wave), 6, COLORS.mid);
+
+  ctx.fillStyle = COLORS.mid;
+  ctx.fillRect(0, GROUND_Y, W, 1);
+  for (let i = 0; i < game.lives; i++) drawSprite(SPRITES.paw, 6 + i * 11, 244);
+}
+
+function drawMuteLabel() {
+  const label = (touchMode ? '' : 'M - ') + (audio.muted ? 'SOUND OFF' : 'SOUND ON');
+  drawText(label, W - 6 - textWidth(label), 245, COLORS.mid);
+}
+
+function drawWorld() {
+  for (const bin of game.bins) ctx.drawImage(bin.image, bin.x, bin.y);
+  for (const e of game.enemies) drawSprite(ENEMY_TYPES[e.type].frames[game.beat % 2], e.x, e.y);
+  if (game.ufo) drawSprite(SPRITES.ufo, game.ufo.x, game.ufo.y, game.ufo.dir < 0);
+  for (const s of game.shots) drawSprite(SPRITES.cap, s.x, s.y);
+  const peel = SPRITES.peel[Math.floor(game.time * 8) % 2];
+  for (const s of game.enemyShots) drawSprite(peel, s.x, s.y);
+
+  const alive = game.mode === 'play' || game.mode === 'waveIntro';
+  const visible = game.player.invulnerable <= 0 || blink(0.2);
+  if (alive && visible) drawSprite(SPRITES.player, game.player.x, CONFIG.player.y);
+
+  for (const p of game.particles) {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+  }
+  for (const p of game.popups) {
+    const w = textWidth(p.text);
+    const x = Math.max(4, Math.min(W - w - 4, Math.round(p.x - w / 2)));
+    drawText(p.text, x, p.y, COLORS.accent);
+  }
+}
+
+/** Riquadro centrale per messaggi sopra il campo di gioco. */
+function drawPanel(y, h) {
+  ctx.fillStyle = COLORS.mid;
+  ctx.fillRect(32, y, W - 64, h);
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(33, y + 1, W - 66, h - 2);
+}
+
+function drawTitle() {
+  drawCentered('RACCOON', 30, COLORS.light, 3);
+  drawCentered('INVADERS', 50, COLORS.mid, 3);
+  drawSprite(SPRITES.player, (W - 16) / 2, 78);
+
+  const frame = Math.floor(game.time * 2) % 2;
+  ENEMY_TYPES.forEach((t, i) => {
+    const y = 106 + i * 15;
+    drawSprite(t.frames[frame], 56, y);
+    drawText(t.name, 78, y + 2, COLORS.light);
+    drawText(String(t.points), 157, y + 2, COLORS.accent);
+  });
+  drawSprite(SPRITES.ufo, 52, 151);
+  drawText('BONUS TRUCK', 78, 153, COLORS.light);
+  drawText('???', 157, 153, COLORS.accent);
+
+  if (blink()) drawCentered(touchMode ? 'TAP TO START' : 'PRESS SPACE TO START', 180, COLORS.accent);
+  if (touchMode) {
+    drawCentered('HOLD TO MOVE AND FIRE', 204, COLORS.mid);
+  } else {
+    drawCentered('< > OR A/D MOVE - SPACE FIRE', 204, COLORS.mid);
+    drawCentered('P PAUSE - M MUTE', 214, COLORS.mid);
+  }
+  drawText('HI ' + pad(game.hiScore), 6, 245, COLORS.mid);
+}
+
+function draw() {
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(0, 0, W, H);
+  drawMuteLabel();
+
+  if (game.mode === 'title') { drawTitle(); return; }
+
+  drawWorld();
+  drawHud();
+
+  if (game.paused) {
+    drawPanel(110, 44);
+    drawCentered('PAUSE', 119, COLORS.light, 2);
+    drawCentered(touchMode ? 'TAP TO RESUME' : 'PRESS P TO RESUME', 138, COLORS.mid);
+  } else if (game.mode === 'waveIntro') {
+    drawPanel(140, 26);
+    drawCentered('WAVE ' + game.wave, 148, COLORS.accent, 2);
+  } else if (game.mode === 'gameover') {
+    drawPanel(92, 76);
+    drawCentered('GAME OVER', 102, COLORS.light, 2);
+    drawCentered('SCORE ' + pad(game.score), 122, COLORS.accent);
+    if (game.newRecord) drawCentered('NEW RECORD!', 134, COLORS.accent);
+    if (blink()) drawCentered(touchMode ? 'TAP TO RETRY' : 'PRESS SPACE TO RETRY', 152, COLORS.mid);
+  }
+}
+
+/* ==========================================================================
+   10. INPUT
+   ========================================================================== */
+const keys = { left: false, right: false, fire: false }; // letto da updatePlayer()
+const KEY_MAP = {
+  ArrowLeft: 'left', KeyA: 'left',
+  ArrowRight: 'right', KeyD: 'right',
+  Space: 'fire',
+};
+
+/**
+ * Sorgenti attive -> azione. Una sorgente è un tasto ('KeyA') o un dito
+ * (pointerId): così tastiera e più dita convivono senza interferire.
+ */
+const held = new Map();
+
+function syncKeys() {
+  const active = new Set(held.values());
+  for (const action in keys) keys[action] = active.has(action);
+  document.querySelectorAll('[data-action]').forEach(b =>
+    b.classList.toggle('down', keys[b.dataset.action]));
+}
+function hold(source, action) { held.set(source, action); syncKeys(); }
+function release(source) { if (held.delete(source)) syncKeys(); }
+function releaseAll() { held.clear(); syncKeys(); }
+
+const inGame = () => ['play', 'dying', 'waveIntro'].includes(game.mode);
+function togglePause() { if (inGame()) game.paused = !game.paused; }
+
+/** Avvia o riavvia la partita, se la schermata corrente lo prevede. */
+function confirmStart() {
+  // Breve attesa nel game over: evita riavvii accidentali mentre si spara
+  const canRestart = game.mode === 'gameover' && game.modeTime > 0.4;
+  if (game.mode === 'title' || canRestart) startGame();
+}
+
+// --- Tastiera ---
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // non rubare le scorciatoie del browser
+  audio.unlock();
+  const action = KEY_MAP[e.code];
+  if (action) { hold(e.code, action); e.preventDefault(); }
+  if (e.repeat) return;
+
+  if (e.code === 'KeyM') audio.toggleMute();
+  if (e.code === 'KeyP') togglePause();
+  if (e.code === 'Space') confirmStart();
+});
+addEventListener('keyup', e => release(e.code));
+
+// --- Touch ---
+let touchMode = false;
+function enableTouchMode() {
+  if (touchMode) return;
+  touchMode = true;
+  document.documentElement.classList.add('touch'); // mostra i pulsanti
+}
+if (matchMedia('(hover: none) and (pointer: coarse)').matches) enableTouchMode();
+
+addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') enableTouchMode();
+  const button = e.target.closest?.('button');
+
+  if (button?.dataset.tap === 'pause') { togglePause(); return; }
+  if (button?.dataset.tap === 'mute') { audio.toggleMute(); return; }
+  if (button?.dataset.action) hold(e.pointerId, button.dataset.action);
+
+  // Il tasto fuoco e il tocco sul campo avviano, riprendono e riavviano
+  const onStage = e.target.closest?.('#stage');
+  if (button?.dataset.action === 'fire' || (onStage && touchMode)) {
+    if (game.paused) game.paused = false;
+    else confirmStart();
+  }
+});
+
+// Il dito può scivolare da una freccia all'altra senza staccarsi
+addEventListener('pointermove', e => {
+  const current = held.get(e.pointerId);
+  if (current !== 'left' && current !== 'right') return;
+  const next = document.elementFromPoint(e.clientX, e.clientY)?.closest('#move [data-action]')?.dataset.action;
+  if (next && next !== current) hold(e.pointerId, next);
+});
+addEventListener('pointerup', e => release(e.pointerId));
+addEventListener('pointercancel', e => release(e.pointerId));
+
+// iOS Safari considera "gesto valido" la fine del tocco, non l'inizio
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
+  addEventListener(type, () => audio.unlock(), { capture: true, passive: true });
+}
+
+// Reti di sicurezza dove `touch-action` e `user-select` non bastano (iOS)
+const block = e => { if (e.cancelable) e.preventDefault(); };
+document.addEventListener('touchmove', block, { passive: false });
+document.addEventListener('gesturestart', block);
+document.addEventListener('dblclick', block);
+document.addEventListener('contextmenu', block);
+document.querySelectorAll('.pad').forEach(pad =>
+  pad.addEventListener('touchstart', block, { passive: false }));
+
+// Se il gioco passa in secondo piano: rilascia i comandi e metti in pausa
+function suspendGame() {
+  releaseAll();
+  if (inGame()) game.paused = true;
+}
+addEventListener('blur', suspendGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden) suspendGame(); });
+
+/* ==========================================================================
+   11. AVVIO E LOOP PRINCIPALE
+   ========================================================================== */
+/** Scala il canvas a multipli interi di pixel fisici, così resta nitido. */
+const stage = document.getElementById('stage');
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const fit = Math.min(stage.clientWidth / W, stage.clientHeight / H);
+  const scale = Math.max(1, Math.floor(fit * dpr)) / dpr;
+  canvas.style.width = W * scale + 'px';
+  canvas.style.height = H * scale + 'px';
+}
+// Copre rotazione, barre del browser e comparsa dei controlli touch
+new ResizeObserver(resize).observe(stage);
+addEventListener('resize', resize);
+resize();
+audio.syncButton();
+
+// Passo fisso a 60 Hz: stessa velocità di gioco su qualsiasi monitor
+const STEP = 1 / 60;
+let last = performance.now(), accumulator = 0;
+
+function loop(now) {
+  accumulator += Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  while (accumulator >= STEP) { update(STEP); accumulator -= STEP; }
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Service worker: gioco disponibile offline (richiede https:// o localhost)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js')
+    .catch(err => console.warn('Service worker non registrato:', err));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Sistema
+.DS_Store
+
+# Dipendenze e deploy
+node_modules/
+.vercel/
+
+# Temporanei
+*.log
+*.tmp
