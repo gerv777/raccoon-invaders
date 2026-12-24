@@ -51,6 +51,9 @@
   h1 { margin: 0 0 10px; font: 400 clamp(32px, 10vw, 42px)/1.05 var(--display); text-wrap: balance; }
   h1.gift { font-size: clamp(52px, 17vw, 68px); color: #c42f3c; }
   p { margin: 0 0 18px; white-space: pre-line; }
+  figure { margin: 0 0 18px; padding: 16px; border-radius: 18px; background: #ffdfae; }
+  blockquote { margin: 0 0 6px; font-size: 19px; line-height: 1.35; text-wrap: balance; }
+  figcaption { font-size: 14px; }
   section button { display: block; width: 100%; min-height: 54px; margin-top: 10px; padding: 10px; border-radius: 18px; background: var(--ink); color: var(--paper); font: 400 20px/1.1 var(--display); }
   section button.second { min-height: 46px; background: none; color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); font-size: 17px; }
   section a { display: inline-block; margin-top: 16px; padding: 10px; color: var(--ink); }
@@ -70,6 +73,7 @@
   <section role="dialog" aria-labelledby="title">
     <h1 id="title"></h1>
     <p id="text"></p>
+    <figure id="quote" hidden><blockquote></blockquote><figcaption>Franco Arminio</figcaption></figure>
     <button type="button" id="primary"></button>
     <button type="button" id="secondary" class="second"></button>
     <a id="other" href="../" hidden>Gioca a Raccoon Invaders</a>
@@ -118,6 +122,16 @@ const LEVELS = [
   'PPPPKKKK/......K/RRRRRRRY/G....../GGGGBBBB/......B',
   '.KK..KK./KRRKRRK/KRYRRYRK/.KRYRK./..KRRK../..KYK../...KK...',
   'RYBGPKRY/BGPKRYB/YBGPKRYB/GPKRYBG/BRYGKPBR/YYPPBBR',
+];
+
+// Brevi citazioni di Franco Arminio, una a ogni livello superato, a rotazione
+const QUOTES = [
+  'Bisogna avere il coraggio di essere fragili.',
+  'Prima della poesia viene la gentilezza.',
+  'Oggi essere rivoluzionari significa togliere più che aggiungere…',
+  'Sento che siamo arrivati ai giorni semplici.',
+  'Più che l’anno della crescita, ci vorrebbe l’anno dell’attenzione.',
+  'Salutare un vecchio non è gentilezza, è un progetto di sviluppo locale.',
 ];
 
 /* ==========================================================================
@@ -814,6 +828,8 @@ function showPanel() {
   $('title').textContent = panel.title;
   $('title').classList.toggle('gift', game.mode === 'gift');
   $('text').textContent = panel.text;
+  $('quote').hidden = game.mode !== 'clear';
+  $('quote').firstChild.textContent = `«${QUOTES[(game.level - 1) % QUOTES.length]}»`;
   ['primary', 'secondary'].forEach((id, i) => {
     const action = panel.actions[i];
     $(id).hidden = !action;
