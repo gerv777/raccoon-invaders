@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Procioni in bolla</title>
-<meta name="claude:search" content="Gioco arcade in italiano in stile puzzle bubble, bubble shooter: due procioni lanciano bolle colorate da un bidone in un vicolo al tramonto. Si mira, si uniscono tre o più procioni uguali per farli scoppiare e si svuota il campo prima che la pressa dei rifiuti scenda. Dieci livelli disegnati, poi livelli infiniti; mouse, touch e tastiera.">
+<meta name="claude:search" content="Gioco arcade in italiano in stile puzzle bubble, bubble shooter: due procioni lanciano bolle colorate da un bidone in un vicolo al tramonto. Si mira, si uniscono tre o più procioni uguali per farli scoppiare e si svuota il campo prima che la pressa dei rifiuti scenda. Dieci livelli disegnati, poi livelli infiniti; mouse, touch e tastiera. Si apre con un augurio di Natale.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Unisci tre procioni uguali e svuota il vicolo prima che scenda la pressa dei rifiuti.">
 <meta name="theme-color" content="#2c1638">
@@ -49,6 +49,7 @@
   #panel[hidden] { display: none; }
   section { width: min(100%, 380px); padding: 26px 24px 24px; text-align: center; background: var(--paper); color: var(--ink); border-radius: 28px; box-shadow: 0 10px 0 #0005; }
   h1 { margin: 0 0 10px; font: 400 clamp(32px, 10vw, 42px)/1.05 var(--display); text-wrap: balance; }
+  h1.gift { font-size: clamp(52px, 17vw, 68px); color: #c42f3c; }
   p { margin: 0 0 18px; white-space: pre-line; }
   section button { display: block; width: 100%; min-height: 54px; margin-top: 10px; padding: 10px; border-radius: 18px; background: var(--ink); color: var(--paper); font: 400 20px/1.1 var(--display); }
   section button.second { min-height: 46px; background: none; color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); font-size: 17px; }
@@ -187,7 +188,7 @@ const store = {
 };
 
 const game = {
-  mode: 'title',             // title, play, pause, clear, over
+  mode: 'gift',              // gift (dedica), title, play, pause, clear, over
   level: 1, score: 0, startScore: 0, best: store.read('best'), reached: store.read('level') || 1,
   grid: [], top: 0, shots: 0, streak: 0, angle: 0, current: 0, next: 1,
 };
@@ -773,6 +774,7 @@ function resume() { game.mode = 'play'; showPanel(); }
 function showPanel() {
   const restart = ['Ricomincia dal livello 1', () => play(1, 0)];
   const panels = {
+    gift: { title: 'Daje Mo', text: 'Buon Natale! 🎄\nQui dentro c’è un regalo per te.', actions: [['Apri il regalo', () => { game.mode = 'title'; showPanel(); }]] },
     title: {
       title: 'Procioni in bolla',
       text: 'Unisci tre procioni uguali e svuota il vicolo prima che la pressa scenda.\n\nMira e rilascia per lanciare. Tocca la bolla di riserva per scambiarla.' + (touch ? '' : '\nDa tastiera: frecce, Spazio e C.'),
@@ -789,6 +791,7 @@ function showPanel() {
   $('pause').disabled = game.mode !== 'play';
   if (!panel) { document.activeElement?.blur(); return; }
   $('title').textContent = panel.title;
+  $('title').classList.toggle('gift', game.mode === 'gift');
   $('text').textContent = panel.text;
   ['primary', 'secondary'].forEach((id, i) => {
     const action = panel.actions[i];
