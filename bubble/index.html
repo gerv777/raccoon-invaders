@@ -783,7 +783,7 @@ function showPanel() {
         : [['Gioca', () => play(1, 0)]],
     },
     pause: { title: 'In pausa', text: 'I procioni ne approfittano per uno spuntino.', actions: [['Riprendi', resume], ['Ricomincia il livello', () => play(game.level, game.startScore)]] },
-    clear: { title: 'Vicolo ripulito!', text: `Hai ${game.score.toLocaleString('it')} punti.`, actions: [[`Vai al livello ${game.level + 1}`, () => play(game.level + 1, game.score)]] },
+    clear: { title: 'Daje Monia porcoddio', text: `Vicolo ripulito! Hai ${game.score.toLocaleString('it')} punti.`, actions: [[`Vai al livello ${game.level + 1}`, () => play(game.level + 1, game.score)]] },
     over: { title: 'Pressati!', text: `I procioni hanno superato la linea al livello ${game.level}. Punti: ${game.score.toLocaleString('it')}.`, actions: [['Riprova il livello', () => play(game.level, game.startScore)], restart] },
   };
   const panel = panels[game.mode];
