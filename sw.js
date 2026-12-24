@@ -9,7 +9,7 @@
  * si vede solo alla seconda apertura. I file nuovi vanno aggiunti ad ASSETS.
  */
 const PREFIX = 'raccoon-invaders-';
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = PREFIX + VERSION;
 
 const ASSETS = [

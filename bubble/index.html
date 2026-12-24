@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Procioni in bolla</title>
-<meta name="claude:search" content="Gioco arcade in italiano in stile puzzle bubble, bubble shooter: due procioni lanciano bolle colorate da un bidone in un vicolo al tramonto. Si mira, si uniscono tre o più procioni uguali per farli scoppiare e si svuota il campo prima che la pressa dei rifiuti scenda. Dieci livelli disegnati, poi livelli infiniti; mouse, touch e tastiera. Si apre con un augurio di Natale.">
+<meta name="claude:search" content="Gioco arcade in italiano in stile puzzle bubble, bubble shooter: un procione e un panda rosso lanciano bolle colorate da un bidone in un vicolo al tramonto. Si mira, si uniscono tre o più procioni uguali per farli scoppiare e si svuota il campo prima che la pressa dei rifiuti scenda. Dieci livelli disegnati, poi livelli infiniti; mouse, touch e tastiera. Si apre con un augurio di Natale.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Unisci tre procioni uguali e svuota il vicolo prima che scenda la pressa dei rifiuti.">
 <meta name="theme-color" content="#2c1638">
@@ -58,7 +58,7 @@
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Campo di gioco: mira e lancia le bolle con i procioni"></canvas>
+<canvas id="game" aria-label="Campo di gioco: mira e lancia le bolle con il procione e il panda rosso"></canvas>
 <header>
   <div>Livello<b id="level">1</b></div>
   <div>Punti<b id="score">0</b></div>
@@ -101,7 +101,9 @@ const KINDS = [
   { base: '#8f55d8', light: '#e2cbff', dark: '#3b1970', item: 'nightcap' },
   { base: '#f277b4', light: '#ffdcec', dark: '#86225a', item: 'bow' },
 ];
-const GREY = { light: '#b9b2bd', dark: '#43384b' };
+// I due protagonisti: pelo, zampe, pancia e anelli della coda
+const RACCOON = { light: '#b9b2bd', dark: '#43384b', body: '#91889a', belly: '#efe6ea', tail: ['#43384b', '#b9b2bd'] };
+const PANDA = { light: '#d9622b', dark: '#3a1a1c', body: '#c9531f', belly: '#3a1a1c', tail: ['#a63c17', '#f2a25c'], panda: true };
 
 // Livelli: file alternate da 8 e 7 bolle; R Y B G P K = famiglie, '.' = vuoto
 const LETTERS = 'RYBGPK';
@@ -404,8 +406,7 @@ function line(g, path, color, width) {
   g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.stroke(new Path2D(path));
 }
 
-/** Testa in uno spazio di raggio 1. mood: 'happy', 'joy', 'fear', 'blink'. */
-function head(g, pal, item, mood = 'happy') {
+function raccoonFace(g, pal) {
   for (const s of [-1, 1]) {
     oval(g, s * 0.6, -0.5, 0.27, 0.3, pal.dark, s * 0.5);
     oval(g, s * 0.59, -0.46, 0.14, 0.17, pal.light, s * 0.5);
@@ -417,10 +418,30 @@ function head(g, pal, item, mood = 'happy') {
     oval(g, s * 0.42, 0.08, 0.4, 0.27, pal.dark, s * 0.45);
   }
   oval(g, 0, 0.4, 0.34, 0.27, '#fff');
+}
+
+/** Panda rosso: orecchie bianche a punta, sopracciglia chiare, righe sulle guance. */
+function pandaFace(g, pal) {
+  for (const s of [-1, 1]) {
+    shape(g, `M${s * 0.2} -.52 Q${s * 0.5} -1.06 ${s * 0.92} -.98 Q${s * 1.02} -.5 ${s * 0.74} -.12Z`, '#fff4e6');
+    shape(g, `M${s * 0.42} -.52 Q${s * 0.6} -.84 ${s * 0.82} -.82 Q${s * 0.86} -.54 ${s * 0.7} -.3Z`, pal.dark);
+  }
+  oval(g, 0, 0.08, 0.9, 0.72, pal.light);
+  for (const s of [-1, 1]) {
+    oval(g, s * 0.62, 0.32, 0.27, 0.3, '#fff4e6', s * 0.5);
+    oval(g, s * 0.36, -0.3, 0.17, 0.1, '#fff4e6', s * 0.3);
+    line(g, `M${s * 0.4} .16 Q${s * 0.5} .4 ${s * 0.4} .62`, '#9c3514', 0.15);
+  }
+  oval(g, 0, 0.42, 0.32, 0.28, '#fff4e6');
+}
+
+/** Testa in uno spazio di raggio 1. mood: 'happy', 'joy', 'fear', 'blink'. */
+function head(g, pal, item, mood = 'happy') {
+  if (pal.panda) pandaFace(g, pal); else raccoonFace(g, pal);
   for (const s of [-1, 1]) {
     if (mood === 'joy' || mood === 'blink') {
       const bend = mood === 'joy' ? -0.2 : 0.12;
-      line(g, `M${s * 0.34 - 0.13} .07 q.13 ${bend} .26 0`, '#fff', 0.08);
+      line(g, `M${s * 0.34 - 0.13} .07 q.13 ${bend} .26 0`, pal.panda ? pal.dark : '#fff', 0.08);
     } else {
       const big = mood === 'fear' ? 0.2 : 0.165;
       oval(g, s * 0.34, 0.06, big, big, '#fff');
@@ -454,24 +475,24 @@ function head(g, pal, item, mood = 'happy') {
   }
 }
 
-/** Procione intero, appoggiato a y=0, alto circa 2.6 unità. */
-function raccoon(g, { item, mood, wag = 0, arm = 0, flip = 1 }) {
+/** Protagonista intero (procione o panda rosso), appoggiato a y=0, alto circa 2.6 unità. */
+function critter(g, { pal = RACCOON, item, mood, wag = 0, arm = 0, flip = 1 }) {
   g.save();
   g.scale(flip, 1);
   // Coda ad anelli: un tratto chiaro e sopra lo stesso tratteggiato
   const tail = new Path2D(`M-.4 -.3 C-1.3 -.1 -1.6 -.8 ${-1.3 + wag * 0.2} -1.5`);
-  g.lineCap = 'round'; g.lineWidth = 0.5; g.strokeStyle = GREY.dark; g.stroke(tail);
-  g.lineCap = 'butt'; g.lineWidth = 0.44; g.strokeStyle = GREY.light; g.setLineDash([0.24, 0.24]); g.stroke(tail);
+  g.lineCap = 'round'; g.lineWidth = 0.5; g.strokeStyle = pal.tail[0]; g.stroke(tail);
+  g.lineCap = 'butt'; g.lineWidth = 0.44; g.strokeStyle = pal.tail[1]; g.setLineDash([0.24, 0.24]); g.stroke(tail);
   g.setLineDash([]);
-  oval(g, -0.4, -0.08, 0.36, 0.15, GREY.dark);
-  oval(g, 0.4, -0.08, 0.36, 0.15, GREY.dark);
-  oval(g, 0, -0.68, 0.72, 0.68, '#91889a');
-  oval(g, 0, -0.58, 0.48, 0.5, '#efe6ea');
-  line(g, `M-.56 -.95 Q-.95 -.8 -.8 ${-0.4 - arm}`, GREY.dark, 0.25);
-  line(g, `M.56 -.95 Q.98 -.9 1.1 ${-0.75 - arm}`, GREY.dark, 0.25);
+  oval(g, -0.4, -0.08, 0.36, 0.15, pal.dark);
+  oval(g, 0.4, -0.08, 0.36, 0.15, pal.dark);
+  oval(g, 0, -0.68, 0.72, 0.68, pal.body);
+  oval(g, 0, -0.58, 0.48, 0.5, pal.belly);
+  line(g, `M-.56 -.95 Q-.95 -.8 -.8 ${-0.4 - arm}`, pal.dark, 0.25);
+  line(g, `M.56 -.95 Q.98 -.9 1.1 ${-0.75 - arm}`, pal.dark, 0.25);
   g.translate(0, -1.72);
   g.scale(flip, 1);
-  head(g, GREY, item, mood);
+  head(g, pal, item, mood);
   g.restore();
 }
 
@@ -595,10 +616,10 @@ function paintBackdrop() {
     place(mid - 62 * s, ground, 34 * s, bag);
     place(mid + 60 * s, ground, 26 * s, bag);
     place(mid, ground, 48 * s, bin);
-    place(mid, ground - 105 * s, 50 * s, () => raccoon(g, { item: 'glasses', mood: 'joy', arm: 0.9 }));
+    place(mid, ground - 105 * s, 50 * s, () => critter(g, { item: 'glasses', mood: 'joy', arm: 0.9 }));
     place(far + 55 * s, ground, 42 * s, bag);
     place(far + 5 * s, ground, 30 * s, bag);
-    place(far - 25 * s, ground, 58 * s, () => raccoon(g, { item: 'leaf', mood: 'happy', flip: -1 }));
+    place(far - 25 * s, ground, 58 * s, () => critter(g, { pal: PANDA, item: 'leaf', mood: 'happy', flip: -1 }));
   }
   return c;
 }
@@ -659,11 +680,11 @@ function drawCrew(danger) {
     ctx.save();
     ctx.translate(x, GROUND - hop);
     ctx.scale(27, 27 * (1 + idle * 0.012));
-    raccoon(ctx, { mood, wag: idle, ...options });
+    critter(ctx, { mood, wag: idle, ...options });
     ctx.restore();
   };
   place(82, { item: 'bandana', arm: fx.kick * 0.6 });
-  place(284, { item: 'bow', flip: -1, arm: 0.3 });
+  place(284, { pal: PANDA, item: 'bow', flip: -1, arm: 0.3 });
 
   // Bidone-cannone, ruotato verso la mira
   oval(ctx, GUN.x, GROUND - 4, 40, 8, '#1c0d26');
@@ -782,7 +803,7 @@ function showPanel() {
         ? [[`Continua dal livello ${game.reached}`, () => play(game.reached, 0)], ['Nuova partita', () => play(1, 0)]]
         : [['Gioca', () => play(1, 0)]],
     },
-    pause: { title: 'In pausa', text: 'I procioni ne approfittano per uno spuntino.', actions: [['Riprendi', resume], ['Ricomincia il livello', () => play(game.level, game.startScore)]] },
+    pause: { title: 'In pausa', text: 'Il procione e il panda rosso ne approfittano per uno spuntino.', actions: [['Riprendi', resume], ['Ricomincia il livello', () => play(game.level, game.startScore)]] },
     clear: { title: 'Daje Monia porcoddio', text: `Vicolo ripulito! Hai ${game.score.toLocaleString('it')} punti.`, actions: [[`Vai al livello ${game.level + 1}`, () => play(game.level + 1, game.score)]] },
     over: { title: 'Pressati!', text: `I procioni hanno superato la linea al livello ${game.level}. Punti: ${game.score.toLocaleString('it')}.`, actions: [['Riprova il livello', () => play(game.level, game.startScore)], restart] },
   };
