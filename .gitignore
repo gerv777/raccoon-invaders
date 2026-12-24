@@ -8,3 +8,5 @@ node_modules/
 # Temporanei
 *.log
 *.tmp
+.vercel
+.env*
