@@ -8,7 +8,7 @@
  * aumenta VERSION.
  */
 const PREFIX = 'raccoon-invaders-';
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = PREFIX + VERSION;
 
 const ASSETS = [
