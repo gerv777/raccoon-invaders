@@ -73,7 +73,7 @@
   <section role="dialog" aria-labelledby="title">
     <h1 id="title"></h1>
     <p id="text"></p>
-    <figure id="quote" hidden><blockquote></blockquote><figcaption>Franco Arminio</figcaption></figure>
+    <figure id="quote" hidden><blockquote></blockquote><figcaption></figcaption></figure>
     <button type="button" id="primary"></button>
     <button type="button" id="secondary" class="second"></button>
     <a id="other" href="../" hidden>Gioca a Raccoon Invaders</a>
@@ -124,15 +124,34 @@ const LEVELS = [
   'RYBGPKRY/BGPKRYB/YBGPKRYB/GPKRYBG/BRYGKPBR/YYPPBBR',
 ];
 
-// Brevi citazioni di Franco Arminio, una a ogni livello superato, a rotazione
+// Brevi citazioni, una a ogni livello superato, a rotazione: [autore, frase]
+const ARMINIO = 'Franco Arminio', CATALANO = 'Guido Catalano';
 const QUOTES = [
-  'Bisogna avere il coraggio di essere fragili.',
-  'Prima della poesia viene la gentilezza.',
-  'Oggi essere rivoluzionari significa togliere più che aggiungere…',
-  'Sento che siamo arrivati ai giorni semplici.',
-  'Più che l’anno della crescita, ci vorrebbe l’anno dell’attenzione.',
-  'Salutare un vecchio non è gentilezza, è un progetto di sviluppo locale.',
+  [ARMINIO, 'Bisogna avere il coraggio di essere fragili.'],
+  [CATALANO, 'Ogni volta che mi baci muore un nazista.'],
+  [ARMINIO, 'Prima della poesia viene la gentilezza.'],
+  [CATALANO, 'Avete mai sentito un’ape tossire? Io sì.'],
+  [ARMINIO, 'Oggi essere rivoluzionari significa togliere più che aggiungere…'],
+  [CATALANO, 'D’amore si muore ma io no.'],
+  [ARMINIO, 'Sento che siamo arrivati ai giorni semplici.'],
+  [CATALANO, 'Guardiamoci senza mai dimenticarci di guardarci dentro gli occhi…'],
+  [ARMINIO, 'Più che l’anno della crescita, ci vorrebbe l’anno dell’attenzione.'],
+  [CATALANO, 'Piuttosto che morire m’ammazzo.'],
+  [ARMINIO, 'Salutare un vecchio non è gentilezza, è un progetto di sviluppo locale.'],
+  [CATALANO, 'Lo so che non ho una casa al mare ma mi farò trovare seduto sulla spiaggia…'],
 ];
+
+// Esclamazioni di livello superato: sette, così si combinano sempre diversamente
+const CHEERS = [
+  'Daje Monia porcoddio',
+  'Grande Monia dio cane',
+  'Daje Monia porca madonna',
+  'Che mira Monia dio bono',
+  'Spacca tutto Monia dioporco',
+  'Mannaggia al clero Monia',
+  'Daje Monia dio cantante',
+];
+const turnOf = list => list[(game.level - 1) % list.length];
 
 /* ==========================================================================
    2. GRIGLIA ESAGONALE - grid[riga][colonna] = famiglia oppure null
@@ -818,7 +837,7 @@ function showPanel() {
         : [['Gioca', () => play(1, 0)]],
     },
     pause: { title: 'In pausa', text: 'Il procione e il panda rosso ne approfittano per uno spuntino.', actions: [['Riprendi', resume], ['Ricomincia il livello', () => play(game.level, game.startScore)]] },
-    clear: { title: 'Daje Monia porcoddio', text: `Vicolo ripulito! Hai ${game.score.toLocaleString('it')} punti.`, actions: [[`Vai al livello ${game.level + 1}`, () => play(game.level + 1, game.score)]] },
+    clear: { title: turnOf(CHEERS), text: `Vicolo ripulito! Hai ${game.score.toLocaleString('it')} punti.`, actions: [[`Vai al livello ${game.level + 1}`, () => play(game.level + 1, game.score)]] },
     over: { title: 'Pressati!', text: `I procioni hanno superato la linea al livello ${game.level}. Punti: ${game.score.toLocaleString('it')}.`, actions: [['Riprova il livello', () => play(game.level, game.startScore)], restart] },
   };
   const panel = panels[game.mode];
@@ -829,7 +848,9 @@ function showPanel() {
   $('title').classList.toggle('gift', game.mode === 'gift');
   $('text').textContent = panel.text;
   $('quote').hidden = game.mode !== 'clear';
-  $('quote').firstChild.textContent = `«${QUOTES[(game.level - 1) % QUOTES.length]}»`;
+  const [author, quote] = turnOf(QUOTES);
+  $('quote').firstChild.textContent = `«${quote}»`;
+  $('quote').lastChild.textContent = author;
   ['primary', 'secondary'].forEach((id, i) => {
     const action = panel.actions[i];
     $(id).hidden = !action;
