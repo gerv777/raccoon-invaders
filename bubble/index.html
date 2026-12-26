@@ -417,6 +417,125 @@ const sound = {
   win: () => melody([523, 659, 784, 1047, 784, 1047], 0.11),
   lose: () => melody([392, 349, 311, 233], 0.17),
 };
+/* Musica: tre brani originali, uno per livello a rotazione.
+   Ogni battuta ha 16 passi. Batteria: 'x' = colpo. Note: numeri MIDI,
+   '.' = prosegue la nota precedente, '_' = silenzio. */
+const TRACKS = [
+  { // rap cupo: 808 lunghi, charleston fitto
+    name: 'Vicolo cieco', bpm: 86,
+    kick: 'x.....x...x.....', snare: '....x.......x...', hat: 'x.x.x.xxx.x.xxxx',
+    bass: { wave: 'triangle', volume: 0.36, bars: ['38 . . . . . 38 . . . 41 . . . _ _', '36 . . . . . 36 . . . 33 . . . _ _', '34 . . . . . 34 . . . 38 . . . _ _', '33 . . . . . 33 . . . 37 . 40 . _ _'] },
+    lead: { wave: 'square', volume: 0.055, bars: ['_ _ 74 . 69 . 77 _', '76 . 72 _ 69 . _ _', '_ _ 70 . 74 . 81 _', '79 . 76 _ 73 . _ _', '74 74 _ 81 . 77 _ _', '72 72 _ 79 . 76 _ _', '70 70 _ 77 . 74 _ 72', '73 . 76 . 79 . 81 _'] },
+  },
+  { // big beat: basso acido e batteria spezzata
+    name: 'Pressa chimica', bpm: 128,
+    kick: 'x..x..x...x..x..', snare: '....x..x....x...', hat: '..x...x...x...xx',
+    bass: { wave: 'sawtooth', volume: 0.17, acid: true, bars: ['40 _ 40 52 _ 40 43 _ 40 _ 47 40 _ 50 _ 45', '40 _ 40 52 _ 40 43 _ 40 55 _ 40 _ 46 45 _', '36 _ 36 48 _ 36 40 _ 36 _ 43 36 _ 47 _ 43', '38 _ 38 50 _ 38 42 _ 38 54 _ 38 45 _ 47 _'] },
+    lead: { wave: 'square', volume: 0.045, bars: ['_', '_', '_', '_ _ _ _ 74 78 81 83', '88 . _ 83 _ 86 . _', '_ 79 . 83 _ 76 _ _', '84 . _ 79 _ 83 . _', '_ 78 . 81 _ 86 _ 90'] },
+  },
+  { // folk-punk: basso saltellante, accordi in levare, ritornello da cantare
+    name: 'Circo storto', bpm: 164,
+    kick: 'x.......x.......', snare: '....x.......x..x', hat: '..x...x...x...x.',
+    bass: { wave: 'triangle', volume: 0.3, bars: ['43 . 50 .', '40 . 47 .', '45 . 52 .', '38 . 45 42', '48 . 43 .', '47 . 40 .', '45 . 48 .', '38 . 42 45'] },
+    chords: [[67, 71, 74], [67, 71, 76], [69, 72, 76], [66, 69, 74], [67, 72, 76], [66, 71, 74], [69, 72, 76], [66, 69, 74]],
+    lead: { wave: 'triangle', volume: 0.13, bars: ['79 . 83 81 79 . 74 .', '76 . . 79 83 . _ _', '84 . 81 . 76 81 . 79', '78 . 74 . _ _ 78 81', '84 . 84 83 . 79 76 .', '78 . 83 . 86 . 83 _', '81 . 84 81 . 76 72 .', '74 78 . 81 . 78 . _'] },
+  },
+];
+
+/** "38 . . _" -> { passo: [nota, durata in passi] } */
+function parseBar(text) {
+  const tokens = text.split(' '), size = 16 / tokens.length, notes = {};
+  tokens.forEach((token, i) => {
+    if (token === '.' || token === '_') return;
+    let end = i + 1;
+    while (tokens[end] === '.') end++;
+    notes[i * size] = [Number(token), (end - i) * size];
+  });
+  return notes;
+}
+for (const track of TRACKS) for (const part of [track.bass, track.lead]) part.bars = part.bars.map(parseBar);
+
+const music = { out: null, noise: null, step: 0, at: 0 };
+const trackNow = () => TRACKS[(game.level - 1) % TRACKS.length];
+const pitch = note => 440 * 2 ** ((note - 69) / 12);
+
+/** Inviluppo comune: attacco rapido, poi sfuma. */
+function voice(source, at, length, volume, filter) {
+  const gain = actx.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0008, at + length);
+  (filter ? source.connect(filter) : source).connect(gain).connect(music.out);
+  source.start(at);
+  source.stop(at + length + 0.02);
+}
+function note(wave, midi, at, length, volume, acid) {
+  const osc = actx.createOscillator();
+  osc.type = wave;
+  osc.frequency.value = pitch(midi);
+  let filter = null;
+  if (acid) {
+    filter = actx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 11;
+    // Il filtro si apre e si chiude lentamente nel corso di otto battute
+    const open = 700 + 1500 * (0.5 - 0.5 * Math.cos((music.step / 128) * Math.PI * 2));
+    filter.frequency.setValueAtTime(open, at);
+    filter.frequency.exponentialRampToValueAtTime(180, at + length);
+  }
+  voice(osc, at, length, volume, filter);
+}
+function hiss(at, length, volume, cutoff) {
+  const source = actx.createBufferSource(), filter = actx.createBiquadFilter();
+  source.buffer = music.noise;
+  filter.type = 'highpass';
+  filter.frequency.value = cutoff;
+  voice(source, at, length, volume, filter);
+}
+function thump(at) {
+  const osc = actx.createOscillator();
+  osc.frequency.setValueAtTime(150, at);
+  osc.frequency.exponentialRampToValueAtTime(42, at + 0.11);
+  voice(osc, at, 0.22, 0.5);
+}
+
+function playStep(track, step, at) {
+  const bar = Math.floor(step / 16), i = step % 16, unit = 15 / track.bpm;
+  if (track.kick[i] === 'x') thump(at);
+  if (track.snare[i] === 'x') { hiss(at, 0.16, 0.2, 1400); note('triangle', 55, at, 0.09, 0.16); }
+  if (track.hat[i] === 'x') hiss(at, 0.04, 0.07, 7500);
+  for (const part of [track.bass, track.lead]) {
+    const hit = part.bars[bar % part.bars.length][i];
+    if (hit) note(part.wave, hit[0], at, hit[1] * unit * 1.05, part.volume, part.acid);
+  }
+  if (track.chords && i % 4 === 2) for (const n of track.chords[bar % 8]) note('sawtooth', n - 12, at, 0.11, 0.035);
+}
+
+function setupMusic() {
+  music.out = actx.createGain();
+  music.out.gain.value = 0;
+  music.out.connect(actx.destination);
+  music.noise = actx.createBuffer(1, actx.sampleRate / 2, actx.sampleRate);
+  const data = music.noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+}
+
+/** Chiamata a ogni fotogramma: prepara in anticipo i prossimi passi. */
+function updateMusic() {
+  if (!actx || actx.state !== 'running') return;
+  if (!music.out) setupMusic();
+  const on = game.mode === 'play' && !muted, now = actx.currentTime;
+  music.out.gain.setTargetAtTime(on ? 0.8 : 0, now, 0.04);
+  if (!on) return;
+  if (music.at < now) music.at = now + 0.05; // primo avvio o ripresa dopo una pausa
+  const track = trackNow();
+  while (music.at < now + 0.18) {
+    playStep(track, music.step, music.at);
+    music.at += 15 / track.bpm;
+    music.step = (music.step + 1) % 128;
+  }
+}
+
 /** I browser permettono l'audio solo dopo un gesto dell'utente. */
 function unlockAudio() {
   try {
@@ -821,6 +940,8 @@ function play(level, score) {
   game.score = score;
   loadLevel(level);
   game.mode = 'play';
+  music.step = 0;
+  fx.texts.push({ x: W / 2, y: 330, text: '♪ ' + trackNow().name, life: 2 });
   showPanel();
 }
 function resume() { game.mode = 'play'; showPanel(); }
@@ -927,6 +1048,7 @@ let last = performance.now();
 function loop(now) {
   update(Math.min(0.05, Math.max(0, (now - last) / 1000)));
   last = now;
+  updateMusic();
   draw();
   requestAnimationFrame(loop);
 }
